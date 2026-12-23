@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vertt-ssociety"
+version = "1.0.0"
+description = "Vertt SSociety — agente de engenharia sem censura (CLI + localhost), modelo pesado na nuvem, tema vermelho."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "piortdevofc" }]
+keywords = ["agent", "cli", "localhost", "deepseek", "uncensored", "skills"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+
+[project.scripts]
+vertt = "vertt.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/piortdevofc/vertt-ssociety"
+
+[tool.setuptools]
+packages = ["vertt"]
+
+[tool.setuptools.package-data]
+vertt = ["web/*"]
