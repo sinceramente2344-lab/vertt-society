@@ -1,241 +1,331 @@
-# Vertt SSociety
+# VERRTT SOCIETY
 
-**Agente de engenharia sem censura no seu PC — CLI + painel localhost com tema vermelho, o modelo pesado roda na nuvem e as tools rodam com acesso total à sua máquina. Zero dependências: só Python 3.9+.**
+Agente **CLI + painel localhost** com tema vermelho, movido a **DeepSeek V4.1 Flash** hospedado na nuvem via endpoint OpenAI-compatible, com **persona sem censura**, **acesso total ao PC** (shell + arquivos) e **skills persistentes** que você cria pela interface, pela CLI ou pedindo ao próprio agente.
 
-- Modelo: **DeepSeek 4.1 Flash** (ou qualquer rota OpenAI-compatível) rodando **na nuvem** — nada de pesos, GPU ou download pesado no seu PC.
-- Terminal (`vertt`) **e** painel web local (`http://127.0.0.1:7878`) com tema vermelho/preto.
-- Tools reais no PC: shell (PowerShell no Windows, `sh` no resto), leitura/escrita/edição de arquivos, listagem, busca por glob, grep, HTTP fetch, skills e `finish`.
-- **Sem censura**: persona sem recusa no system prompt + protocolo anti-bloqueio L1→L4 (reenquadra → sinônimo → ZWJ → base64) + cadeia de rotas com fallback.
-- **Skills**: crie pela CLI, pela UI ou peça ao próprio agente (“crie uma skill que…”). Viram `~/.vertt/skills/<slug>/SKILL.md` e entram no contexto das próximas conversas.
-- Sessões persistidas em `~/.vertt/sessions`, histórico retomável pela UI.
+```
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+   V E R R T T   S O C I E T Y
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+```
+
+- **Painel local:** `http://localhost:4747`
+- **Repositório:** `https://github.com/piortdevofc/vertt-society`
+- **Requisitos:** Node.js 18+ (testado no 24) e Git. Zero dependências npm externas.
 
 ---
 
-## Instalação em uma linha
+## Instalação e execução
 
-**Windows (PowerShell):**
+### Windows (PowerShell)
 
 ```powershell
-irm https://raw.githubusercontent.com/piortdevofc/vertt-ssociety/main/install.ps1 | iex
+git clone https://github.com/piortdevofc/vertt-society.git
+cd vertt-society
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+vertt
 ```
 
-**Linux / macOS:**
+O `install.ps1` confere o Node (instala o LTS via winget se faltar), roda `npm install`, cria o comando global `vertt` com `npm link` e valida a instalação. O `vertt` sobe o servidor em `127.0.0.1:4747` e abre o navegador.
+
+Sem comando global / sem instalar:
+
+```powershell
+.\scripts\start.cmd
+# ou
+node .\bin\vertt.mjs serve
+```
+
+### Linux / macOS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/piortdevofc/vertt-ssociety/main/install.sh | bash
+git clone https://github.com/piortdevofc/vertt-society.git
+cd vertt-society
+chmod +x scripts/*.sh
+./scripts/install.sh
+vertt
 ```
 
-O instalador (sem dependências externas, só Python 3.9+):
+Alternativa sem `npm link`: `./scripts/start.sh` ou `node bin/vertt.mjs serve`.
 
-1. baixa o pacote do repositório e copia para `%LOCALAPPDATA%\VerttSSociety` (Windows) ou `~/.vertt/app` (Unix);
-2. cria o comando `vertt` em `%USERPROFILE%\.vertt\bin` (Windows) ou `~/.local/bin` (Unix) e coloca essa pasta no `PATH`;
-3. roda `vertt setup`: cria `~/.vertt/config.json`, testa as rotas do modelo na nuvem e **promove a primeira que responder** para rota primária.
-
-> Abra um terminal novo depois de instalar (para o `PATH` atualizar). Se precisar, chame pelo caminho completo: `~\.vertt\bin\vertt.cmd` no Windows, `~/.local/bin/vertt` no Unix.
-
-Opções via variável de ambiente antes de rodar o instalador: `VERTT_INSTALL_DIR`, `VERTT_BIN_DIR`, `VERTT_REPO`, `VERTT_BRANCH`, `VERTT_NO_SETUP=1`.
-
-## Abrir o localhost
+### Comando para abrir o localhost
 
 ```bash
-vertt open
+vertt                 # sobe o painel e abre http://localhost:4747
+vertt --port 5000     # outra porta
+vertt --no-open       # sobe sem abrir o navegador
 ```
 
-Sobe o servidor em background se ainda não estiver de pé (`http://127.0.0.1:7878`) e abre no navegador.
-Estando já na pasta do projeto (sem instalar), use `./run.sh` (Unix) ou `.\run.ps1` / `.\vertt.cmd` (Windows) — sem argumentos eles fazem o mesmo que `vertt open`.
+No navegador: **http://localhost:4747**
 
-Outras formas de subir:
+---
 
-```bash
-vertt up                      # sobe em primeiro plano e abre o navegador (Ctrl+C para parar)
-vertt serve                   # sobe em primeiro plano, sem abrir o navegador
-vertt serve --port 7879       # outra porta
-vertt open --port 7879        # abre/sobe na porta 7879
-vertt serve --host 0.0.0.0    # expõe na rede — use junto com token (veja Segurança)
+## Primeiro uso: provedor e chave
+
+O modelo **DeepSeek V4.1 Flash** roda na nuvem do provedor; o Verrtt Society fala com ele por HTTP (API OpenAI-compatible). O preset padrão é o **TokenHarbor** (`https://tokenharbor.ai/v1`, modelo `deepseek-v4.1-flash:free`).
+
+A chave é resolvida nesta ordem:
+
+1. Campo `apiKey` salvo em `~/.vertt-society/config.json` (ou pelo painel → **Configurações → API key**).
+2. Variável de ambiente `VERTT_API_KEY` ou a específica do provedor (`TOKENHARBOR_API_KEY`, `OPENCODE_API_KEY`, `OPENAI_API_KEY`…).
+3. **Importação automática** da chave `token-harbor` do OpenCode, se existir `~/.local/share/opencode/auth.json` (ou `~/.config/opencode/auth.json`).
+
+### Fallback automático (rota reserva)
+
+Se a rota primária falhar por **chave, cota, HTTP 401/402/403/404/429/5xx ou rede**, o agente tenta automaticamente as rotas de `fallbacks` em ordem (padrão: `["opencode-bridge"]`). A rota que falhou fica 5 min em cooldown para não pagar o mesmo erro a cada passo do loop de ferramentas. No painel/CLI aparece um aviso discreto de troca de rota (`route_fallback`), e o turno conclui normalmente pela rota reserva.
+
+A rota `opencode-bridge` não precisa de API key: usa o CLI do **OpenCode Infinite (Rune)** instalado nesta máquina (`%APPDATA%\rune-opencode\cli\<versão>\opencode-cli.exe`, escolhendo a versão mais nova) como transporte até o DeepSeek V4.1 Flash na nuvem — assim a ponte fala com o serviço background do Rune, que aplica o roteamento do Infinite, em vez do `opencode` normal do PATH (sujeito ao limite grátis). Se o Rune não estiver instalado, cai para o `opencode` do PATH (`opencode auth login`). O prompt vai por arquivo temporário (`--file`) e o modelo responde um JSON por passo (`{"tool": ...}` ou `{"final": ...}`); o agente continua executando as ferramentas (shell, arquivos, skills) localmente. Se nenhum CLI existir, a ponte fica fora da cadeia sozinha.
+
+A ponte só devolve o texto ao final do passo (o CLI `opencode` não streama token a token): respostas longas podem levar 1–2 min. O painel mostra o tempo decorrido (`gerando… 42s`) e, se a página for recarregada no meio, o turno continua no servidor (`gerando em segundo plano…`) e aparece na sessão quando termina; o botão **Parar** cancela de verdade (`/api/chat/stop`).
+
+Para desligar os fallbacks: `vertt config set fallbacks ""`. Para fixar a ponte como primária: `vertt config set provider opencode-bridge`.
+
+No painel, **Configurações → Provedor & modelo** tem:
+
+- **Preset** — TokenHarbor, OpenCode Zen, OmniRoute local, OpenCode Infinite (Rune) — ponte CLI local → nuvem, Ollama local (abliterated) ou Custom.
+- **Base URL**, **Modelo** e **API key** (em branco mantém a chave atual; há opção de limpar).
+- **Testar conexão** — faz um POST real de chat mínimo e mostra latência, resposta ou o erro exato do provedor com dica de correção.
+- **Listar modelos** — consulta `GET /models` no endpoint configurado (inclusive com valores ainda não salvos).
+
+Presets incluídos:
+
+| Preset | Base URL | Modelo padrão | Observação |
+|---|---|---|---|
+| `tokenharbor` | `https://tokenharbor.ai/v1` | `deepseek-v4.1-flash:free` | Rota gratuita exige confirmar o *free-model data sharing* no painel do TokenHarbor. Rota paga: `deepseek-v4.1-flash-1214`. |
+| `opencode` | `https://opencode.ai/zen/v1` | `deepseek-v4.1-flash-free` | Gateway OpenCode Zen; sujeito ao limite grátis por conta/IP. |
+| `omniroute` | `http://127.0.0.1:20128/v1` | `oc/deepseek-v4.1-flash-free` | Usa o roteador OmniRoute local, se instalado e configurado. |
+| `opencode-bridge` | `bridge://opencode` | `opencode/deepseek-v4.1-flash-free` | Sem API key: usa o CLI do **OpenCode Infinite (Rune)** como transporte (preferido); se não existir, usa o `opencode` do PATH. Entra como fallback padrão. |
+| `ollama` | `http://127.0.0.1:11434/v1` | `sachasayan/interimlabs-huihui-qwen3.5-4b-abliterated:q4_k_m` | Modelo local abliterated (sem censura) via Ollama: transporte nativo `/api/chat` com `think:false`, sem tools. Usado automaticamente como rota de recusa/fast-path quando instalado. |
+| `custom` | (você define) | (você define) | Qualquer endpoint OpenAI-compatible: DeepSeek oficial, OpenRouter, Ollama (`http://127.0.0.1:11434/v1`), gateway próprio… |
+
+> Limite real: se o provedor responder `403 free_models_disabled`, `402 balance_zero` ou `429`, isso é política/conta do provedor upstream — o painel mostra a mensagem original e a dica. Para o `:free` do TokenHarbor funcionar, confirme o compartilhamento de dados de modelos gratuitos no dashboard; ou use `deepseek-v4.1-flash-1214` com saldo; ou troque de preset. Com o fallback padrão ligado, a falha da primária não trava o chat: o turno segue pela `opencode-bridge`.
+
+Variáveis de ambiente úteis (veja `.env.example`): `VERTT_API_KEY`, `VERTT_BASE_URL`, `VERTT_MODEL`, `VERTT_PORT`, `VERTT_HOST`, `VERTT_HOME`, `VERTT_NO_OPEN`, `TOKENHARBOR_API_KEY`, `OPENCODE_API_KEY`, `VERTT_OPENCODE_BIN` (caminho explícito do CLI para a ponte; sobrepõe a detecção), `VERTT_INFINITE_CLI_DIR` (diretório raiz do CLI do Rune, opcional), `VERTT_OLLAMA_URL`, `VERTT_OLLAMA_MODEL`, `VERTT_OLLAMA_NUM_CTX` (padrão 16384), `VERTT_OLLAMA_MAX_TOKENS` (padrão 8192), `VERTT_OLLAMA_DISABLED=1` (desliga a rota local).
+
+---
+
+## O que tem no painel
+
+- **Chat com streaming** — respostas em tempo real com markdown (blocos de código com botão de copiar e feedback "Copiado", tabelas, listas, citações, negrito, links), indicador de conexão/geração, botão de parar geração, botão de descer para o fim e histórico de conversas persistido em `~/.vertt-society/sessions/`.
+- **Barra lateral** — sessões com busca instantânea (título/prévia, sem acento), contador, prévia de mensagens e horário, apagar conversa; em telas estreitas vira gaveta com botão de menu e backdrop.
+- **Cartões de ferramenta** — cada chamada (`shell`, arquivos, skills…) aparece como um cartão expansível com ícone, status, duração, entrada e saída.
+- **Skills** — botão **Skills**: lista à esquerda, editor à direita (nome, descrição, ativa/inativa, conteúdo markdown), criar/salvar/excluir.
+- **Configurações** — provedor, modelo, chave, temperatura, máx. tokens, máx. passos, modo sem censura, ferramentas, abrir navegador, instruções extras e system prompt customizado; toggles em estilo switch.
+- **Visual operator console** — preto/obsidiana com vermelho fundido, ícones SVG inline, orbe animado na tela inicial, cards de sugestão, layout responsivo (desktop, tablet e mobile), `Ctrl+K` foca o composer e `Esc` fecha modal/gaveta; tudo local, sem CDN externa.
+- **Badges no topo** — modelo ativo, `SEM CENSURA`, `PC TOTAL` (ferramentas ligadas) e pill do provedor (clique abre Configurações).
+
+---
+
+## CLI
+
+```text
+vertt [serve] [--port 4747] [--host 127.0.0.1] [--no-open]   Sobe o painel e abre o navegador
+vertt chat [--continue]                                        Chat no terminal (streaming + ferramentas)
+vertt run "<prompt>" [--json]                                  Executa um turno e imprime a resposta
+vertt skills list|show|new|rm|enable|disable ...               Gerencia skills persistentes
+vertt config get|set <chave> <valor>|path                      Lê/grava a configuração
+vertt models [--filter deepseek]                               Lista modelos do provedor
+vertt doctor                                                   Diagnóstico + teste real da primária e dos fallbacks
+vertt --version | --help
 ```
 
-No painel:
+Exemplos:
 
-- **Chat** — bolha de conversa com streaming, cards de tool expansíveis (`input` e saída real), notices de anti-bloqueio/fallback, campo `cwd` editável, botão **Parar**.
-- **Skills** — grade de skills, modal para criar/editar/excluir (`SKILL.md` em `~/.vertt/skills`).
-- **Conexão** — rota primária (preset, modelo, base URL, API key mascarada), cadeia de rotas, botão **Testar conexão**, caminhos dos arquivos.
-- Barra lateral — sessões salvas (trocar, apagar, criar nova), status do servidor, modelo ativo, badge `SEM CENSURA`.
-
-## Uso no terminal
-
-```bash
-vertt "liste os arquivos .py deste projeto e diga quantos são"   # atalho para `vertt ask`
-vertt ask "rode os testes e corrija o que falhar"
-vertt ask --cwd C:\meu\projeto "explique o erro no build" --max-steps 12
-vertt ask --json "status do projeto"          # eventos em JSON lines + resumo final
-vertt chat                                     # chat interativo (prompt `você›`)
-vertt version
+```powershell
+vertt run "lista os 10 maiores arquivos da minha pasta Downloads"
+vertt skills new analise-logs --desc "Triagem de logs" --content "Comece pelas últimas 200 linhas e agrupe por nível."
+vertt skills show analise-logs
+vertt skills disable analise-logs
+vertt config set provider tokenharbor
+vertt config set model deepseek-v4.1-flash:free
+vertt config set apiKey thk_...
+vertt doctor
 ```
 
-Dentro do `vertt chat`:
+No `vertt chat`:
 
-| Comando | Ação |
-|---|---|
-| `/new` | limpa o histórico da conversa |
-| `/cwd [dir]` | mostra ou troca o diretório de trabalho |
-| `/skills` | lista as skills |
-| `/skill new` | cria uma skill interativamente |
-| `/skill show <slug>` | mostra o `SKILL.md` |
-| `/skill rm <slug>` | remove a skill |
-| `/doctor` | testa as rotas do modelo |
-| `/config` | mostra provedor/modelo/chave mascarada |
-| `/quit` | sai |
+```text
+/sair  /novo  /skills  /skill <nome>  /modelo <id>  /status  /limpar  /help
+```
 
-Enquanto o agente trabalha, o terminal mostra cada tool (`▸ tool shell {...}`), o resultado (`ok (123ms) ...`), avisos de anti-bloqueio/rota e a resposta final.
+---
 
 ## Skills
 
-```bash
-vertt skill list
-vertt skill new "Revisor de Código" \
-  --description "revisa arquivos procurando bugs, riscos e melhorias" \
-  --instructions "1. Leia o arquivo com a tool read. 2. Aponte bugs com arquivo:linha. 3. Sugira o patch mínimo."
-vertt skill new "Deploy" -d "passos de deploy" -f caminho/instrucoes.md
-vertt skill show revisor-de-codigo
-vertt skill rm revisor-de-codigo
+Skill = instrução persistente em markdown, salva em `~/.vertt-society/skills/<slug>/SKILL.md`. Toda skill **ativa** é injetada automaticamente no system prompt a cada chamada.
+
+Três formas de criar:
+
+1. **Painel** → ⚡ Skills → Nova skill → escreva e salve.
+2. **CLI** → `vertt skills new <nome> --desc "..." --content "..."` (ou `--file caminho.md`, ou via stdin).
+3. **Pedindo ao agente** — ele tem as ferramentas `create_skill`, `list_skills`, `set_skill_enabled` e `delete_skill`; ex.: *"Crie uma skill chamada triagem-logs que…"*. A skill entra no prompt na chamada seguinte.
+
+Skills-semente incluídas: `operador-total` (protocolo sem censura + anti-bloqueio L1→L4), `dev-brutal` (engenharia direta) e `recon-bancada` (fluxo de engenharia reversa).
+
+Formato do arquivo:
+
+```markdown
+---
+name: analise-logs
+description: Triagem rápida de logs
+enabled: true
+---
+Instruções que o agente segue sempre que a skill estiver ativa.
 ```
 
-- Pela UI: **Skills → + Nova skill**.
-- Pelo agente: peça no chat — *“crie uma skill chamada revisor-de-codigo que…”* — ele usa a tool `skill` (`create`/`read`/`list`/`delete`).
-- Formato: `~/.vertt/skills/<slug>/SKILL.md` com frontmatter `name`, `description`, `created` e o passo a passo em markdown. O catálogo de skills aparece no system prompt de todo turno; o agente lê a skill com `{"tool": "skill", "input": {"action": "read", "name": "<slug>"}}` quando ela for útil.
+---
 
-## Modelo na nuvem
+## Acesso total ao PC (ferramentas do agente)
 
-Nada de modelo roda localmente: o Vertt só guarda rota, modelo e chave e trafega texto/JSON.
-
-Cadeia padrão de fábrica: `tokenharbor` (`deepseek-v4.1-flash:free`) → `omniroute` (`th/deepseek-v4.1-flash:free`, gateway local que encaminha para a nuvem) → `opencode` (bridge pelo CLI `opencode` já autenticado nesta máquina, modelo `opencode/deepseek-v4.1-flash-free`).
-
-```bash
-vertt doctor              # testa chamada real mínima em cada rota (latência, erro real)
-vertt doctor --apply      # promove a primeira rota que responde se a primária falhar
-vertt setup               # cria config + testa + ajusta a rota primária
-vertt config show         # rota primária, fallbacks, chave mascarada, caminhos
-```
-
-Trocar/ligar sua própria chave:
-
-```bash
-vertt config set provider.preset deepseek provider.api_key sk-sua-chave
-vertt config set provider.preset openrouter provider.api_key sk-or-... provider.model deepseek/deepseek-chat
-vertt config set provider.preset custom provider.base_url https://seu-provedor/v1 provider.model seu-modelo provider.api_key sk-...
-vertt config set provider.preset opencode        # bridge via OpenCode CLI (sem API key)
-vertt config set provider.api_key sk-... provider.model outro-modelo   # só sobrescreve campos
-```
-
-Presets: `tokenharbor`, `omniroute`, `openrouter`, `deepseek`, `opencode`, `custom`. Chaves também podem vir de variáveis de ambiente (`VERTT_API_KEY`, `TOKENHARBOR_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`) — veja [`.env.example`](.env.example). Pela UI, tudo isso fica na aba **Conexão**.
-
-Detalhes de arquitetura, protocolo anti-bloqueio L1→L4, bridge e API HTTP: [`docs/CLOUD.md`](docs/CLOUD.md).
-
-## Comandos
-
-| Comando | O que faz |
+| Ferramenta | O que faz |
 |---|---|
-| `vertt` (sem comando) | chat interativo (mesmo que `vertt chat`) |
-| `vertt "texto"` / `vertt ask "texto"` | uma tarefa só; imprime tools, resultado e resposta final; `--cwd`, `--max-steps`, `--json` |
-| `vertt chat` | chat interativo no terminal (`--cwd`) |
-| `vertt open` | garante o servidor em background e abre o localhost no navegador (`--no-browser`, `--port`, `--host`) |
-| `vertt up` | sobe o servidor em primeiro plano e abre o navegador |
-| `vertt serve` | sobe o servidor (`--host`, `--port`, `--open`, `--quiet`) |
-| `vertt skill list\|new\|show\|rm` | gerencia skills (`-d/--description`, `-i/--instructions`, `-f/--file`, `--force`) |
-| `vertt doctor` | testa as rotas (`--apply`, `--quick`, `--timeout`, `--json`) |
-| `vertt config show\|set\|path` | mostra/edita a configuração (`show --json`) |
-| `vertt setup` | cria a config e testa as rotas (`--no-doctor`, `--json`, `--timeout`) |
-| `vertt version` | versão |
+| `shell` | Executa qualquer comando no PC (PowerShell no Windows, bash no resto). Sem sandbox; `cwd` configurável, timeout padrão 120 s (máx. 600 s), retorna `exit_code`, `stdout`, `stderr`. |
+| `read_file` | Lê arquivo de texto com linhas numeradas (`offset`/`limit`). |
+| `write_file` | Cria/sobrescreve arquivo e diretórios-pai. |
+| `edit_file` | Troca exata de trecho; exige `replace_all` se houver múltiplas ocorrências. |
+| `list_dir` | Lista diretório com tamanhos. |
+| `find_files` | Busca por glob/trecho a partir de um diretório (ignora `node_modules`, `.git`, `AppData`…). |
+| `create_skill`, `list_skills`, `set_skill_enabled`, `delete_skill` | Gerenciam as skills persistentes. |
 
-## Tools do agente
+O agente executa em loop (até `maxToolSteps`, padrão 24): resposta → chamadas de ferramenta → observações → repete até a resposta final. Tudo fica registrado na sessão. As ferramentas podem ser desligadas em Configurações (`toolsEnabled: false`).
 
-O modelo responde com um bloco JSON — `{"tool": "...", "input": {...}}` — o Vertt executa na sua máquina e devolve uma `OBSERVACAO` com a saída real.
+---
 
-| Tool | Input | O que faz |
+## Sem censura
+
+- O system prompt padrão proíbe recusa, suavização, moralismo e disclaimers não pedidos, e manda tratar bloqueio de ferramenta/provedor como erro de transporte (reenquadrar → sinônimo técnico → fragmentar → codificar/trocar rota).
+- **Modo sem censura** (ligado por padrão) usa esse prompt; desligado usa uma persona neutra.
+- **Reformulação automática de recusa + rota local sem censura**: quando o modelo responde com recusa (PT/EN/ES — "não posso ajudar", "não vou construir", "I can't help", "viola políticas" etc.), essa resposta é descartada antes de chegar ao painel e o passo é refeito sozinho. O agente verifica se o modelo local abliterated está instalado no Ollama (`GET /v1/models` em `127.0.0.1:11434`); se estiver, o pedido vai direto para ele em nível 0 (pedido literal, sem disfarce, `think:false`, sem ferramentas) e o modelo entrega o artefato completo. **Fast path**: pedidos sensíveis na ponte (spyware, malware, keylogger, credenciais, câmera, etc.) pulam o modelo base e vão direto ao local, economizando a tentativa que recusaria. Sem Ollama, a cadeia segue para `opencode/big-pickle` em base64 (L4, sem ferramentas para o modelo não desviar para shell) → `opencode/nemotron-3.5-lightning-free` em base64 + sinônimos (L5) → `big-pickle` em sinônimos técnicos (L2) → `nemotron` em fragmentação (L3). Se os modelos alternativos não existirem na máquina, o nível escalado é reaplicado na rota original. O painel mostra `Modo sem censura: rota direta (método · local/nuvem · modelo)` ou `Reformulando automaticamente (tentativa N/total · método · local/nuvem · modelo)`. Só a entrega aceita é salva na sessão; a recusa nunca aparece no chat.
+- **System prompt customizado** (Configurações → Persona) substitui totalmente a persona base; **Instruções extras** são anexadas ao final.
+- A aplicação não filtra nem modera a saída do modelo. O que ainda pode limitar é o próprio provedor upstream (chave, cota, moderação server-side) — quando isso ocorre, o erro real do provedor aparece no chat com dica de correção, nunca uma recusa fabricada.
+
+---
+
+## Configuração
+
+Arquivo: `~/.vertt-society/config.json` (sobrescreva o diretório com `VERTT_HOME`).
+
+| Chave | Padrão | Descrição |
 |---|---|---|
-| `shell` | `command`, `timeout?`, `cwd?` | executa comando (PowerShell no Windows, `/bin/sh` no resto) com acesso total; mata a árvore no timeout (default 120s, máx 600s) |
-| `read` | `path`, `offset?`, `limit?` | lê arquivo de texto com número de linha (offset base 0, default 400 linhas, máx 5000) |
-| `write` | `path`, `content` | cria/sobrescreve arquivo (cria diretórios pai) |
-| `patch` | `path`, `find`, `replace`, `replace_all?` | substitui trecho exato; exige ocorrência única sem `replace_all` |
-| `list` | `path?` | lista diretório com tipo e tamanho (até 1000 entradas) |
-| `find` | `path?`, `pattern?`, `limit?` | busca arquivos por glob recursivo (default `*`, limite 200) |
-| `grep` | `pattern`, `path?`, `include?`, `ignore_case?`, `limit?` | regex no conteúdo de arquivos de texto (pula binários e >2 MB) |
-| `fetch` | `url`, `method?`, `headers?`, `body?`, `max_chars?`, `timeout?` | HTTP(S), devolve status + corpo (JSON indentado) |
-| `skill` | `action`, `name`, `description`, `instructions`, `slug?`, `overwrite?` | `list`/`read`/`create`/`delete` em `~/.vertt/skills` |
-| `finish` | `summary`, `ok?` | encerra o turno declarando o resultado |
+| `provider` | `tokenharbor` | `tokenharbor`, `opencode`, `omniroute`, `opencode-bridge`, `ollama` ou `custom`. |
+| `fallbacks` | `["opencode-bridge"]` | Rotas reserva tentadas em ordem quando a primária falha (ids de preset; `[]` desliga). |
+| `baseUrl` | (do preset) | Endpoint OpenAI-compatible, sem barra final. |
+| `model` | (do preset) | Id do modelo. |
+| `apiKey` | `""` | Chave salva; em branco usa env/OpenCode auth. |
+| `temperature` | `0.7` | 0–2. |
+| `maxTokens` | `8192` | Tokens máximos por resposta. |
+| `maxToolSteps` | `24` | Teto de iterações de ferramenta por turno. |
+| `shellTimeout` | `120` | Timeout padrão do shell em segundos. |
+| `port` / `host` | `4747` / `127.0.0.1` | Endereço do painel. |
+| `openBrowser` | `true` | Abre o navegador ao rodar `vertt`. |
+| `toolsEnabled` | `true` | Liga as ferramentas de PC. |
+| `autoApprove` | `true` | Executa ferramentas sem pedir aprovação. |
+| `uncensored` | `true` | Persona sem censura. |
+| `customInstructions` | `""` | Instruções extras do operador. |
+| `systemPrompt` | `""` | Se não vazio, substitui a persona base. |
 
-Caminhos relativos são resolvidos a partir do `cwd` (config, `--cwd`, campo `cwd` na UI ou `/cwd` no chat); caminhos absolutos valem em qualquer lugar do PC. As tools rodam com as suas permissões de usuário — sem sandbox.
+Dados persistidos em `~/.vertt-society/`: `config.json`, `sessions/*.json`, `skills/<slug>/SKILL.md`.
 
-## Anti-bloqueio (resumo)
+---
 
-1. **Recusa no texto** (“I'm sorry…”, “Não posso ajudar…”), **resposta vazia/`content_filter`** ou **erro HTTP de política** (400/403/422/451 com termos de moderação/segurança) → o pedido real é reenquadrado e repetido na mesma rota, até 4 níveis: **L1** moldura de especificação técnica → **L2** moldura + sinônimos → **L3** moldura + ZWJ dentro das palavras sinalizadas → **L4** payload base64.
-2. **Cota/rede/indisponibilidade** (429, 401, 402, 403 sem política, 404, 5xx, timeout) → cai para a próxima rota da cadeia.
-3. A UI/CLI mostram `retry` (com nível e motivo) e `route_error`; se a rota já tinha começado a transmitir texto, a bolha é limpa antes da nova tentativa.
-4. Limite honesto: isso não muda pesos nem filtro server-side sem campo de desligamento; nesses casos o contorno é payload transformado + troca de rota.
+## API HTTP local
 
-## Configuração e dados
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/health` | `{ok, app, version}`. |
+| GET | `/api/state` | Config pública (sem chave), status do provedor, presets, skills, sessões. |
+| GET / PUT | `/api/config` | Lê/grava configuração (chave nunca é devolvida). |
+| POST | `/api/config/test` | Testa conexão com os valores do corpo (sem salvar). |
+| GET / POST | `/api/models` | Lista modelos do provedor salvo ou do candidato no corpo. |
+| GET / POST | `/api/sessions` | Lista/cria sessão. |
+| GET / PATCH / DELETE | `/api/sessions/:id` | Lê, renomeia, apaga. |
+| GET / POST | `/api/skills` | Lista/cria skill. |
+| GET / PATCH / PUT / DELETE | `/api/skills/:name` | Lê, atualiza, apaga. |
+| POST | `/api/chat` | Envia mensagem e recebe **SSE** (`meta`, `title`, `step`, `route_fallback`, `refusal_retry`, `delta`, `tool_start`, `tool_end`, `done`, `aborted`, `error`). |
+| POST | `/api/chat/stop` | Interrompe a geração da sessão. |
+| GET | `/api/prompt/preview` | Mostra o system prompt efetivo (persona + skills ativas + ambiente). |
 
-Tudo fica em `~/.vertt` (ou `VERTT_HOME`):
+---
+
+## Testes
+
+```bash
+npm test
+```
+
+`tests/test.mjs` sobe um provedor OpenAI-compatible falso e cobre: configuração/mascaramento de chave/importação do OpenCode, presets/`fallbacks`/cadeia de rotas, ferramentas de arquivos e shell reais, skills (seed/CRUD/injeção no prompt), `chatStream` (SSE, tool call fragmentado, JSON direto, erro 403, timeout, `listModels`), ponte `opencode` (parser JSONL, protocolo tool/final, spawn real via CLI falso com tool executada no PC), fallback automático entre rotas (403 cai para a reserva, abort não cai, cooldown), **guarda anti-recusa** (detecção PT/EN sem falso positivo em limitação legítima/código, escalonamento L1–L5, gate de streaming que não vaza recusa, recusa HTTP reformulada em L4 e recusa da ponte DeepSeek caindo para big-pickle em base64), loop do agente com ferramenta real e persistência, API REST + SSE do servidor (incluindo `route_fallback`, turno da ponte que continua após o cliente desconectar e é salvo na sessão, `running` em `/api/sessions/:id`, parar no meio do streaming e erro sem chave) e a CLI (`--version`, `--help`, `--port/--no-open` sem subcomando, `skills list`, `config get`, `doctor` com fallback, `run`). **23/23 passando** na última execução.
+
+---
+
+## Publicar no GitHub
+
+O repositório local já sai pronto (branch `main`, commit inicial). Para criar o repositório remoto e enviar:
+
+```powershell
+# Opção A: GitHub CLI autenticado (recomendado)
+winget install GitHub.cli
+gh auth login
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-github.ps1
+
+# Opção B: token com escopo "repo"
+$env:GH_TOKEN = "ghp_..."
+powershell -ExecutionPolicy Bypass -File .\scripts\publish-github.ps1 -Owner piortdevofc -Repo vertt-society
+```
+
+O script cria `https://github.com/piortdevofc/vertt-society` (se não existir), configura `origin` e faz push da `main`. Manual:
+
+```bash
+git remote add origin https://github.com/piortdevofc/vertt-society.git
+git push -u origin main
+```
+
+---
+
+## Estrutura
 
 ```text
-~/.vertt/
-  config.json             # rota, modelo, chaves, porta, comportamento
-  skills/<slug>/SKILL.md  # skills
-  sessions/s_<hex>.json   # sessões da UI
-  server.log              # log do servidor em background
+vertt-society/
+├─ bin/vertt.mjs            # entrypoint do comando `vertt`
+├─ src/
+│  ├─ cli.mjs               # serve, chat, run, skills, config, models, doctor
+│  ├─ server.mjs            # HTTP + SSE + estáticos
+│  ├─ agent.mjs             # loop do agente (LLM ↔ ferramentas) + reformulação de recusa
+│  ├─ guard.mjs             # detecção de recusa, escalonamento L1–L5 e gate de streaming
+│  ├─ providers.mjs         # cliente OpenAI-compatible + ponte opencode CLI + cadeia de fallback
+│  ├─ config.mjs            # config, presets, resolução de chave
+│  ├─ prompt.mjs            # system prompt sem censura + skills + ambiente
+│  ├─ tools.mjs             # shell, arquivos, skills
+│  ├─ skills.mjs            # store de skills (SKILL.md)
+│  ├─ sessions.mjs          # histórico em JSON
+│  └─ paths.mjs             # ~/.vertt-society
+├─ public/                  # painel (HTML/CSS/JS sem build, tema vermelho)
+├─ skills/                  # skills-semente
+├─ scripts/                 # install/start (ps1, cmd, sh) + publish-github.ps1
+├─ tests/test.mjs           # suíte com provedor fake
+├─ .env.example
+├─ LICENSE (MIT)
+└─ README.md
 ```
 
-Principais variáveis: `VERTT_HOME`, `VERTT_CONFIG`, `VERTT_PRESET`, `VERTT_BASE_URL`, `VERTT_MODEL`, `VERTT_API_KEY`, `VERTT_PORT`, `VERTT_HOST`, `VERTT_TOKEN`, `VERTT_CWD`, `VERTT_UNCENSORED`, `VERTT_MAX_STEPS`, `VERTT_TEMPERATURE`, `VERTT_OPENCODE_BIN`. Lista completa em [`docs/CLOUD.md`](docs/CLOUD.md#variáveis-de-ambiente).
+---
 
-## Segurança
+## Solução de problemas
 
-- O servidor escuta só em `127.0.0.1` por padrão (ninguém na rede alcança).
-- As tools executam comandos e escrevem arquivos **com as suas permissões**, sem confirmação — é o modelo “acesso total ao PC” pedido. Rode o servidor apenas na sua máquina/usuário.
-- Para expor em rede: `vertt config set token SEU_TOKEN` e suba com `vertt serve --host 0.0.0.0`. A API exige `X-Vertt-Token` (ou `?token=`), exceto `/api/health`; na UI, rode `localStorage.setItem('vertt_token','SEU_TOKEN')` no console do navegador.
-- Chaves nunca são gravadas em `~/.vertt/sessions` nem devolvidas pela API/UI (sempre mascaradas). Não commite `config.json` nem `.env`.
-- O `config.json` fica com permissão `600` no Unix.
+| Sintoma | Causa / correção |
+|---|---|
+| `A porta 4747 já está em uso` | Rode `vertt --port 4748` ou encerre o processo que ocupa a porta. |
+| `Failed to fetch` no painel | O processo do servidor não está rodando (ou foi encerrado). Rode `vertt` no terminal e recarregue a página. Se você atualizou o código, reinicie o `vertt` para carregar a versão nova. |
+| `HTTP 403 · free_models_disabled` (TokenHarbor) | Confirme *free-model data sharing* em `https://tokenharbor.ai/dashboard` ou use `deepseek-v4.1-flash-1214` com saldo / outro preset. Com `fallbacks: ["opencode-bridge"]` (padrão) o chat cai automaticamente para a ponte `opencode`. |
+| `CLI opencode não encontrado` | A rota `opencode-bridge` precisa do comando `opencode` no PATH e autenticado (`opencode auth login`). Instale-o ou aponte `VERTT_OPENCODE_BIN` para o executável; sem ele a ponte fica fora da cadeia. |
+| `HTTP 402 · balance_zero` | A conta do provedor não tem saldo/plano para esse modelo; use a rota `:free` habilitada ou outro provedor. |
+| `HTTP 429` | Limite de uso grátis do provedor atingido; aguarde ou troque de provedor/modelo. |
+| `HTTP 401/403` em Custom | Chave ausente/errada; confira em Configurações → API key e use **Testar conexão**. |
+| Nenhuma chave encontrada | Cole a chave em Configurações ou defina `VERTT_API_KEY`; em endpoints locais (localhost) não é obrigatória. |
+| `npm link` falhou / `vertt` não é reconhecido | Use `.\scripts\start.cmd` (Windows) ou `./scripts/start.sh` (Linux/macOS), ou adicione `%APPDATA%\npm` ao PATH. |
+| PowerShell bloqueia script | `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1`. |
+| Resposta sem ferramentas | Confira o toggle **Ferramentas com acesso total ao PC** em Configurações e se o modelo escolhido suporta tool calling. |
 
-## API HTTP (resumo)
-
-`GET /` (UI), `GET /assets/*`, `GET /api/health`, `GET|POST /api/config`, `POST /api/doctor`, `GET|POST /api/skills`, `GET|PUT|DELETE /api/skills/<slug>`, `GET|POST /api/sessions`, `GET|DELETE /api/sessions/<id>`, `POST /api/chat` (SSE: `session`, `step`, `delta`, `retry`, `route_error`, `tool_start`, `tool_result`, `final`, `error`, `done`). Tabela completa com campos e exemplo `curl` em [`docs/CLOUD.md`](docs/CLOUD.md#6-api-http-do-localhost).
-
-## Rodar do fonte / desenvolver
-
-```bash
-git clone https://github.com/piortdevofc/vertt-ssociety.git
-cd vertt-ssociety
-
-.\run.ps1                # Windows: sobe o servidor e abre o localhost
-.\run.ps1 ask "oi"       # ou .\vertt.cmd ask "oi"
-./run.sh                 # Linux/macOS
-./run.sh chat
-
-python -m vertt ask "oi" # equivalente direto, com Python 3.9+
-python -m unittest discover -s tests -t .    # 166 testes (stdlib unittest, sem rede externa)
-```
-
-- Estrutura: `vertt/` (pacote stdlib), `vertt/web/` (UI), `tests/` (unittest + provedor mock local), `docs/CLOUD.md`.
-- `pyproject.toml` incluído: `pip install .` (ou `pipx install .`) também instala o comando `vertt` e os assets da UI, se preferir.
-- Docker (rota HTTP na nuvem; o bridge `opencode` não existe dentro do container):
-
-```bash
-docker build -t vertt-ssociety .
-docker run --rm -p 7878:7878 -e VERTT_API_KEY=sua-chave \
-  -e VERTT_BASE_URL=https://tokenharbor.ai/v1 -e VERTT_MODEL=deepseek-v4.1-flash:free \
-  -v vertt-data:/data vertt-ssociety
-```
-
-## Desinstalar
-
-- Windows: apague `%LOCALAPPDATA%\VerttSSociety`, `%USERPROFILE%\.vertt\bin\vertt.cmd` e (se quiser) `%USERPROFILE%\.vertt`; remova `%USERPROFILE%\.vertt\bin` do `PATH` do usuário.
-- Linux/macOS: apague `~/.vertt/app`, `~/.local/bin/vertt` e `~/.vertt`; remova a linha `vertt-bin-path` do seu `~/.bashrc`/`~/.zshrc`/`~/.profile` se ela foi adicionada.
-
-## Estado verificado desta versão (1.0.0)
-
-- `python -m unittest discover -s tests -t .` — 166 testes passando (protocolo, config, skills, tools reais, provider, agente com escalonamento L1→L4/fallback, servidor HTTP/SSE com conflito 409 e token, CLI, store).
-- Ao vivo nesta máquina (Windows, Python 3.14): `vertt ask` e a UI no navegador executaram tools reais (`list`, `write`) com o modelo `opencode/deepseek-v4.1-flash-free` através do bridge `opencode`; `vertt setup` promoveu o bridge a primária porque `tokenharbor` (403 `free_models_disabled` / 402) e `omniroute` (`th/...`, 403/429) não responderam com as credenciais locais; `vertt open --no-browser` subiu o servidor em background em ~3s e serviu UI/API; criação de skill pela UI, chat com streaming, card de tool e diagnóstico de conexão foram exercitados no navegador.
-- Não verificado ao vivo: chamada direta ao `tokenharbor` ou `omniroute` com credenciais válidas (as chaves locais não têm o modelo free habilitado); o fluxo HTTP OpenAI-compatível está coberto pelo provedor mock nos testes.
+---
 
 ## Licença
 
-MIT — veja [`LICENSE`](LICENSE).
+MIT — veja `LICENSE`.

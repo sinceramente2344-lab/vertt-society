@@ -1,0 +1,30 @@
+{
+  "name": "vertt-society",
+  "version": "1.0.0",
+  "description": "Verrtt Society — agente CLI + painel localhost (tema vermelho) com DeepSeek V4.1 Flash na nuvem, sem censura, acesso total ao PC e skills.",
+  "type": "module",
+  "bin": {
+    "vertt": "bin/vertt.mjs",
+    "vertt-society": "bin/vertt.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "public",
+    "scripts",
+    "skills",
+    "README.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "scripts": {
+    "start": "node bin/vertt.mjs serve",
+    "chat": "node bin/vertt.mjs chat",
+    "doctor": "node bin/vertt.mjs doctor",
+    "test": "node --test tests/test.mjs"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT"
+}
